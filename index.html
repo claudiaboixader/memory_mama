@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Musical</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+
+        /* Contenidor que controla si sobresurt (elevat) o està a distància normal */
+        .card-lift {
+            transform: scale(1) translateY(0);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .card-lift.is-lifted {
+            transform: scale(1.07) translateY(-10px);
+            z-index: 30;
+        }
+
+        /* Contenidor que controla únicament el gir 3D */
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .card-inner.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .card-front {
+            transform: rotateY(180deg);
+        }
+
+        /* Patró decoratiu estil carta de jugar (cara tancada) */
+        .card-pattern {
+            background-color: #991b1b;
+            background-image: radial-gradient(#fbbf24 1px, transparent 1px), radial-gradient(#fbbf24 1px, #991b1b 1px);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+
+        /* Ones musicals a la barra superior */
+        @keyframes soundbar {
+            0%, 100% { height: 20%; }
+            50% { height: 100%; }
+        }
+        .animate-bar-1 { animation: soundbar 0.6s infinite ease-in-out; }
+        .animate-bar-2 { animation: soundbar 0.6s infinite ease-in-out 0.2s; }
+        .animate-bar-3 { animation: soundbar 0.6s infinite ease-in-out 0.4s; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white h-screen overflow-hidden flex flex-col font-sans select-none">
+
+    <!-- CAPÇALERA COMPACTA -->
+    <header class="bg-slate-800/90 border-b border-slate-700 px-4 py-2.5 shrink-0 z-20 shadow-lg backdrop-blur">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="text-2xl">🎵</span>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-amber-400 leading-none">Memory Musical</h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Cap d'any 2026 - Cal Puig-gròs</p>
+                </div>
+            </div>
+
+            <!-- MARCADOR D'EQUIPS -->
+            <div id="scoreboard" class="hidden flex items-center gap-2 sm:gap-5">
+                <div id="team1Card" class="flex items-center gap-2.5 px-3 py-1 rounded-xl border-2 transition-all duration-300">
+                    <div>
+                        <div id="team1NameDisplay" class="font-bold text-xs sm:text-sm leading-tight">Equip 1</div>
+                        <div class="text-[10px] opacity-85 font-semibold" id="team1TurnBadge">EL SEU TORN</div>
+                    </div>
+                    <div id="team1Score" class="text-xl sm:text-2xl font-black">0</div>
+                </div>
+
+                <div class="text-slate-500 font-bold text-xs">VS</div>
+
+                <div id="team2Card" class="flex items-center gap-2.5 px-3 py-1 rounded-xl border-2 transition-all duration-300 opacity-50">
+                    <div id="team2Score" class="text-xl sm:text-2xl font-black">0</div>
+                    <div class="text-right">
+                        <div id="team2NameDisplay" class="font-bold text-xs sm:text-sm leading-tight">Equip 2</div>
+                        <div class="text-[10px] opacity-85 font-semibold hidden" id="team2TurnBadge">EL SEU TORN</div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="openSetupModal()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-semibold transition">
+                ⚙️ Nova Partida
+            </button>
+        </div>
+
+        <!-- BARRA DE REPRODUCCIÓ D'ÀUDIO (SENSE EMPÈNYER EL TAULER CAP AVALL) -->
+        <div id="audioPlayerBar" class="max-w-lg mx-auto mt-2 hidden">
+            <div class="bg-slate-950/90 border border-purple-400/50 rounded-full px-3 py-1 flex items-center gap-2.5">
+                <div class="flex items-end gap-0.5 h-3.5 w-4 shrink-0">
+                    <span class="w-1 bg-purple-400 rounded-full animate-bar-1"></span>
+                    <span class="w-1 bg-purple-400 rounded-full animate-bar-2"></span>
+                    <span class="w-1 bg-purple-400 rounded-full animate-bar-3"></span>
+                </div>
+                <span class="text-[11px] font-medium text-purple-300 whitespace-nowrap">Escoltant...</span>
+                <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                    <div id="audioProgress" class="bg-purple-400 h-full w-0 transition-all duration-100 linear"></div>
+                </div>
+                <button onclick="stopCurrentAudioEarly()" class="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap transition">
+                    ⏭️ Ja la sé!
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- TAULER DE JOC AJUSTAT A L'ALÇADA RESTANT (ZERO SCROLL) -->
+    <main class="flex-1 min-h-0 w-full flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+        <div id="gameBoard" class="w-full h-full grid gap-2.5 sm:gap-3.5"></div>
+    </main>
+
+    <!-- MODAL DE CONFIGURACIÓ -->
+    <div id="setupOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-600 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h2 class="text-2xl font-extrabold text-amber-400 mb-1">🎶 Memory Musical</h2>
+            <p class="text-sm text-slate-300 mb-5">Dos equips, fragments de 10s i parelles d'àudio!</p>
+
+            <div class="space-y-4">
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700">
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Equip 1</label>
+                    <div class="flex gap-2">
+                        <input id="inputTeam1Name" type="text" value="Equip Vermell" class="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-400">
+                        <select id="inputTeam1Color" class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-sm">
+                            <option value="red" selected>🔴 Vermell</option>
+                            <option value="blue">🔵 Blau</option>
+                            <option value="emerald">🟢 Verd</option>
+                            <option value="amber">🟡 Daurat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700">
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Equip 2</label>
+                    <div class="flex gap-2">
+                        <input id="inputTeam2Name" type="text" value="Equip Blau" class="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-400">
+                        <select id="inputTeam2Color" class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-sm">
+                            <option value="blue" selected>🔵 Blau</option>
+                            <option value="red">🔴 Vermell</option>
+                            <option value="emerald">🟢 Verd</option>
+                            <option value="amber">🟡 Daurat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Quantitat de parelles</label>
+                    <select id="inputPairCount" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm">
+                        <option value="6">6 parelles (12 cartes)</option>
+                        <option value="8" selected>8 parelles (16 cartes)</option>
+                        <option value="10">10 parelles (20 cartes)</option>
+                    </select>
+                </div>
+            </div>
+
+            <button onclick="startNewGame()" class="mt-6 w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-3 rounded-xl shadow-lg transition">
+                Començar Partida! 🎲
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL FINAL -->
+    <div id="winnerOverlay" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-amber-400 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="text-5xl mb-3">🏆</div>
+            <h2 id="winnerTitle" class="text-2xl font-black text-amber-400 mb-2">Guanyadors!</h2>
+            <p id="winnerSubtitle" class="text-slate-300 text-sm mb-6">Resultat final</p>
+            <button onclick="openSetupModal()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-3 rounded-xl transition">
+                Jugar una altra partida 🔄
+            </button>
+        </div>
+    </div>
+
+    <script src="songs.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>

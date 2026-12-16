@@ -70,7 +70,7 @@
                 <span class="text-2xl">🎵</span>
                 <div>
                     <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-amber-400 leading-none">Memory Musical</h1>
-                    <p class="text-[11px] text-slate-400 hidden sm:block">Cap d'any 2026 - Cal Puig-gròs</p>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Cap d'any 2026 - Cal Puigròs</p>
                 </div>
             </div>
 
@@ -102,19 +102,16 @@
 
         <!-- BARRA DE REPRODUCCIÓ D'ÀUDIO (SENSE EMPÈNYER EL TAULER CAP AVALL) -->
         <div id="audioPlayerBar" class="max-w-lg mx-auto mt-2 hidden">
-            <div class="bg-slate-950/90 border border-purple-400/50 rounded-full px-3 py-1 flex items-center gap-2.5">
+            <div class="bg-slate-950/90 border border-purple-400/50 rounded-full px-4 py-1.5 flex items-center gap-3">
                 <div class="flex items-end gap-0.5 h-3.5 w-4 shrink-0">
                     <span class="w-1 bg-purple-400 rounded-full animate-bar-1"></span>
                     <span class="w-1 bg-purple-400 rounded-full animate-bar-2"></span>
                     <span class="w-1 bg-purple-400 rounded-full animate-bar-3"></span>
                 </div>
-                <span class="text-[11px] font-medium text-purple-300 whitespace-nowrap">Escoltant...</span>
+                <span class="text-[11px] font-medium text-purple-300 whitespace-nowrap">Escoltant (8s)...</span>
                 <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
                     <div id="audioProgress" class="bg-purple-400 h-full w-0 transition-all duration-100 linear"></div>
                 </div>
-                <button onclick="stopCurrentAudioEarly()" class="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap transition">
-                    ⏭️ Ja la sé!
-                </button>
             </div>
         </div>
     </header>
@@ -128,7 +125,7 @@
     <div id="setupOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-600 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <h2 class="text-2xl font-extrabold text-amber-400 mb-1">🎶 Memory Musical</h2>
-            <p class="text-sm text-slate-300 mb-5">Dos equips, fragments de 10s i parelles d'àudio!</p>
+            <p class="text-sm text-slate-300 mb-5">Dos equips, fragments de 8s i parelles d'àudio!</p>
 
             <div class="space-y-4">
                 <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700">
@@ -155,6 +152,14 @@
                             <option value="amber">🟡 Daurat</option>
                         </select>
                     </div>
+                </div>
+
+                <!-- Tipus de Memory / Categoria -->
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Tipus de Memory</label>
+                    <select id="inputCategory" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-400">
+                        <!-- S'omple dinàmicament des de game.js segons SONG_CATEGORIES -->
+                    </select>
                 </div>
 
                 <div>

@@ -1,6 +1,6 @@
 // game.js
 
-const PLAY_DURATION_MS = 10000; // 10 segons per fragment
+const PLAY_DURATION_MS = 8000; // 10 segons per fragment
 
 const TEAM_STYLES = {
     red: {
@@ -46,6 +46,66 @@ let state = {
     onAudioEndCallback: null
 };
 
+// Omplir el selector de categories quan carregui el DOM
+document.addEventListener("DOMContentLoaded", () => {
+    populateCategorySelect();
+});
+
+function settleCardVisualAfterAudio(index) {
+    const liftEl = document.getElementById(`card-lift-${index}`);
+    const speakerEl = document.getElementById(`card-speaker-${index}`);
+    if (liftEl) liftEl.classList.remove("is-lifted");
+    if (speakerEl) speakerEl.classList.remove("animate-bounce");
+}
+
+function handleCardClick(index) {
+    const card = state.cards[index];
+
+    // Ignorar si la carta ja està encertada o ja està girada en el torn actual
+    if (
+        card.matchedBy !== null ||
+        state.flippedCards.some(c => c.index === index)
+    ) {
+        return;
+    }
+
+    // Si ja hi ha 2 cartes girades en aquest torn i s'està resolent el resultat, evitem clics extres
+    if (state.isBoardLocked && state.flippedCards.length >= 2) {
+        return;
+    }
+
+    // Si hi havia una carta sonant ara mateix (primera carta del torn), tallem l'àudio
+    // i deixem aquesta primera carta girada a distància normal per passar a la segona
+    if (state.flippedCards.length === 1 && state.currentAudio) {
+        const firstIndex = state.flippedCards[0].index;
+        stopAudioOnly();
+        settleCardVisualAfterAudio(firstIndex);
+    }
+
+    const liftEl = document.getElementById(`card-lift-${index}`);
+    const innerEl = document.getElementById(`card-inner-${index}`);
+    const speakerEl = document.getElementById(`card-speaker-${index}`);
+
+    // 1. En prémer: sobresurt i es gira mostrant la cara lila amb altaveu/música
+    liftEl.classList.add("is-lifted");
+    innerEl.classList.add("is-flipped");
+    speakerEl.classList.add("animate-bounce");
+
+    state.flippedCards.push({ index, card });
+    state.isBoardLocked = true;
+
+    playSongSnippet(card, () => {
+        // 2. En acabar els 8s: torna a distància normal mantenint-se girada
+        settleCardVisualAfterAudio(index);
+
+        if (state.flippedCards.length === 1) {
+            state.isBoardLocked = false;
+        } else if (state.flippedCards.length === 2) {
+            checkForMatch();
+        }
+    });
+}
+
 function shuffleArray(array) {
     const arr = [...array];
     for (let i = arr.length - 1; i > 0; i--) {
@@ -55,8 +115,27 @@ function shuffleArray(array) {
     return arr;
 }
 
+function populateCategorySelect() {
+    const select = document.getElementById("inputCategory");
+    if (!select || typeof SONG_CATEGORIES === "undefined") return;
+
+    select.innerHTML = "";
+    Object.entries(SONG_CATEGORIES).forEach(([key, cat]) => {
+        const count = Array.isArray(cat.songs) ? cat.songs.length : 0;
+        const option = document.createElement("option");
+        option.value = key;
+        option.textContent = `${cat.label} (${count} cançons)`;
+        select.appendChild(option);
+    });
+
+    // Cada vegada que es canvia de categoria, recalculen les opcions de parelles
+    select.onchange = updatePairCountOptions;
+    updatePairCountOptions();
+}
+
 function openSetupModal() {
-    stopAudio();
+    stopAudioOnly();
+    updatePairCountOptions();
     document.getElementById("winnerOverlay").classList.add("hidden");
     document.getElementById("setupOverlay").classList.remove("hidden");
 }
@@ -77,6 +156,56 @@ function pickTwoRandomStarts(song) {
     return [shuffled[0], shuffled[1]];
 }
 
+function getAvailablePairOptions(songCount) {
+    if (songCount < 2) return [];
+
+    // Suggeriments estàndard ordenats de menor a major
+    const presets = [3, 4, 6, 8, 10, 12, 15, 20];
+    const options = presets.filter(n => n <= songCount);
+
+    // Assegurem que el màxim exacte disponible també hi sigui si no coincideix amb un preset
+    if (!options.includes(songCount)) {
+        options.push(songCount);
+    }
+
+    return options.sort((a, b) => a - b);
+}
+
+function updatePairCountOptions() {
+    const categorySelect = document.getElementById("inputCategory");
+    const pairSelect = document.getElementById("inputPairCount");
+    if (!categorySelect || !pairSelect || typeof SONG_CATEGORIES === "undefined") return;
+
+    const categoryKey = categorySelect.value;
+    const categoryData = SONG_CATEGORIES[categoryKey];
+    const songs = categoryData && Array.isArray(categoryData.songs) ? categoryData.songs : [];
+    const availableCounts = getAvailablePairOptions(songs.length);
+
+    pairSelect.innerHTML = "";
+
+    if (availableCounts.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "0";
+        opt.textContent = "Calen almenys 2 cançons en aquesta categoria";
+        pairSelect.appendChild(opt);
+        pairSelect.disabled = true;
+        return;
+    }
+
+    pairSelect.disabled = false;
+
+    availableCounts.forEach((count, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(count);
+        opt.textContent = `${count} parelles (${count * 2} cartes)`;
+        // Per defecte triem una opció intermèdia (p. ex. 8 o la que més s'hi acosti)
+        if (count === 8 || (idx === availableCounts.length - 1 && !availableCounts.includes(8))) {
+            opt.selected = true;
+        }
+        pairSelect.appendChild(opt);
+    });
+}
+
 function startNewGame() {
     const t1Name = document.getElementById("inputTeam1Name").value.trim() || "Equip 1";
     const t1Color = document.getElementById("inputTeam1Color").value;
@@ -95,9 +224,13 @@ function startNewGame() {
     state.matchedPairs = 0;
     state.isBoardLocked = false;
 
-    const maxAvailable = Math.min(requestedPairs, SONG_DATABASE.length);
+    const selectedCategoryKey = document.getElementById("inputCategory").value;
+    const categoryData = SONG_CATEGORIES[selectedCategoryKey];
+    const categorySongs = categoryData ? categoryData.songs : [];
+
+    const maxAvailable = Math.min(requestedPairs, categorySongs.length);
     state.totalPairs = maxAvailable;
-    const selectedSongs = shuffleArray(SONG_DATABASE).slice(0, maxAvailable);
+    const selectedSongs = shuffleArray(categorySongs).slice(0, maxAvailable);
 
     const deck = [];
     selectedSongs.forEach((song) => {
@@ -118,18 +251,29 @@ function renderBoard() {
     board.innerHTML = "";
 
     const total = state.cards.length;
+    let cols = 4;
+    let rows = Math.ceil(total / cols);
 
-    // Distribució òptima de columnes x files per cabre sempre a pantalla sense scroll
-    if (total <= 12) {
-        // 4 columnes x 3 files (12 cartes)
-        board.className = "w-full max-w-4xl h-full max-h-[680px] grid grid-cols-4 grid-rows-3 gap-2.5 sm:gap-3.5";
+    if (total <= 6) {
+        cols = 3;
+        rows = Math.ceil(total / cols);
+    } else if (total <= 12) {
+        cols = 4;
+        rows = 3;
     } else if (total <= 16) {
-        // 4 columnes x 4 files (16 cartes)
-        board.className = "w-full max-w-4xl h-full max-h-[760px] grid grid-cols-4 grid-rows-4 gap-2.5 sm:gap-3.5";
+        cols = 4;
+        rows = 4;
+    } else if (total <= 20) {
+        cols = 5;
+        rows = 4;
     } else {
-        // 5 columnes x 4 files (20 cartes)
-        board.className = "w-full max-w-5xl h-full max-h-[760px] grid grid-cols-5 grid-rows-4 gap-2 sm:gap-3";
+        cols = 6;
+        rows = Math.ceil(total / cols);
     }
+
+    board.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    board.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+    board.className = "w-full max-w-5xl h-full max-h-[760px] grid gap-2 sm:gap-3";
 
     state.cards.forEach((card, index) => {
         const cardWrapper = document.createElement("div");
@@ -171,42 +315,6 @@ function renderBoard() {
     });
 }
 
-function handleCardClick(index) {
-    const card = state.cards[index];
-
-    if (
-        state.isBoardLocked ||
-        card.matchedBy !== null ||
-        state.flippedCards.some(c => c.index === index)
-    ) {
-        return;
-    }
-
-    const liftEl = document.getElementById(`card-lift-${index}`);
-    const innerEl = document.getElementById(`card-inner-${index}`);
-    const speakerEl = document.getElementById(`card-speaker-${index}`);
-
-    // 1. En prémer: sobresurt i es gira mostrant la cara lila amb l'altaveu/música
-    liftEl.classList.add("is-lifted");
-    innerEl.classList.add("is-flipped");
-    speakerEl.classList.add("animate-bounce");
-
-    state.flippedCards.push({ index, card });
-    state.isBoardLocked = true;
-
-    playSongSnippet(card, () => {
-        // 2. En acabar d'escoltar: torna a la distància normal (manté la cara lila girada)
-        liftEl.classList.remove("is-lifted");
-        speakerEl.classList.remove("animate-bounce");
-
-        if (state.flippedCards.length === 1) {
-            state.isBoardLocked = false;
-        } else if (state.flippedCards.length === 2) {
-            checkForMatch();
-        }
-    });
-}
-
 function playSongSnippet(song, onFinishedCallback) {
     stopAudio();
 
@@ -244,6 +352,23 @@ function finishCurrentAudio() {
     const callback = state.onAudioEndCallback;
     stopAudio();
     if (callback) callback();
+}
+
+function stopAudioOnly() {
+    if (state.currentAudio) {
+        state.currentAudio.pause();
+        state.currentAudio = null;
+    }
+    if (state.audioTimeout) {
+        clearTimeout(state.audioTimeout);
+        state.audioTimeout = null;
+    }
+    if (state.progressInterval) {
+        clearInterval(state.progressInterval);
+        state.progressInterval = null;
+    }
+    state.onAudioEndCallback = null;
+    document.getElementById("audioPlayerBar").classList.add("hidden");
 }
 
 function stopAudio() {

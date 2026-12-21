@@ -1,6 +1,8 @@
 // game.js
 
 const PLAY_DURATION_MS = 8000; // 10 segons per fragment
+const MIN_PAIRS = 8;  
+const MAX_PAIRS = 15;
 
 const TEAM_STYLES = {
     red: {
@@ -92,6 +94,30 @@ function handleCardClick(index) {
     speakerEl.classList.add("animate-bounce");
 
     state.flippedCards.push({ index, card });
+
+    // Comprovació immediata en clicar la segona casella
+    if (state.flippedCards.length === 2) {
+        const [first, second] = state.flippedCards;
+        if (first.card.id === second.card.id) {
+            const activeTeam = state.teams[state.currentTurn];
+            const style = TEAM_STYLES[activeTeam.color];
+
+            if (typeof confetti === "function") {
+                confetti({
+                    particleCount: 110,
+                    spread: 360,
+                    startVelocity: 38,
+                    ticks: 110,
+                    origin: { x: 0.5, y: 0.5 }
+                });
+            }
+            if (typeof triggerBoardFlash === "function") triggerBoardFlash(style.border);
+            if (typeof showResultBanner === "function") {
+                showResultBanner(`✨ PARELLA! +1 per ${activeTeam.name}`, "bg-slate-900/95 border-amber-400 text-amber-300");
+            }
+        }
+    }
+
     state.isBoardLocked = true;
 
     playSongSnippet(card, () => {
@@ -157,15 +183,14 @@ function pickTwoRandomStarts(song) {
 }
 
 function getAvailablePairOptions(songCount) {
-    if (songCount < 2) return [];
+    const cappedMax = Math.min(songCount, MAX_PAIRS);
+    if (cappedMax < MIN_PAIRS) return [];
 
-    // Suggeriments estàndard ordenats de menor a major
     const presets = [3, 4, 6, 8, 10, 12, 15, 20];
-    const options = presets.filter(n => n <= songCount);
+    const options = presets.filter(n => n >= MIN_PAIRS && n <= cappedMax);
 
-    // Assegurem que el màxim exacte disponible també hi sigui si no coincideix amb un preset
-    if (!options.includes(songCount)) {
-        options.push(songCount);
+    if (!options.includes(cappedMax)) {
+        options.push(cappedMax);
     }
 
     return options.sort((a, b) => a - b);
@@ -228,8 +253,8 @@ function startNewGame() {
     const categoryData = SONG_CATEGORIES[selectedCategoryKey];
     const categorySongs = categoryData ? categoryData.songs : [];
 
-    const maxAvailable = Math.min(requestedPairs, categorySongs.length);
-    state.totalPairs = maxAvailable;
+    const maxAvailable = Math.min(requestedPairs, categorySongs.length, MAX_PAIRS);
+    state.totalPairs = Math.max(maxAvailable, 0);
     const selectedSongs = shuffleArray(categorySongs).slice(0, maxAvailable);
 
     const deck = [];
@@ -393,13 +418,6 @@ function checkForMatch() {
     const isMatch = first.card.id === second.card.id;
 
     if (isMatch) {
-        // Ràfega de confeti en encertar la parella
-        confetti({
-            particleCount: 45,
-            spread: 60,
-            origin: { y: 0.65 }
-        });
-
         // ENCERT: es pinta del color de l'equip i es revela el nom de la cançó al centre
         const activeTeam = state.teams[state.currentTurn];
         const style = TEAM_STYLES[activeTeam.color];

@@ -2,7 +2,7 @@
 
 const PLAY_DURATION_MS = 8000; // 10 segons per fragment
 const MIN_PAIRS = 8;  
-const MAX_PAIRS = 15;
+const MAX_PAIRS = 18;
 
 const TEAM_STYLES = {
     red: {
